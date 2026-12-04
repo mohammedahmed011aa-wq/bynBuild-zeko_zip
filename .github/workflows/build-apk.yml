@@ -1,0 +1,55 @@
+name: Build ZEKO VPN APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Flutter 3.29.3 (Dart 3.7.2)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          cache: true
+
+      - name: Verify Dart SDK is 3.7+
+        shell: bash
+        run: |
+          flutter --version
+          DART_VERSION="$(dart --version 2>&1)"
+          echo "$DART_VERSION"
+          echo "$DART_VERSION" | grep -Eq 'Dart SDK version: 3\\.(7|[89]|[1-9][0-9])' || {
+            echo "ERROR: Expected Dart 3.7 or newer. Check the Flutter setup step and workflow file."
+            exit 1
+          }
+
+      - name: Generate Android platform files
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org com.zeko --project-name zeko_vpn .
+          fi
+          rm -rf test
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze app source
+        run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings lib
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZEKO-VPN-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
